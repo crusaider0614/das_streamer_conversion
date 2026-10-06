@@ -223,7 +223,7 @@ EPOCHS = None
 # 0 is the same thing.  A number skips anything earlier - for picking up where
 # a scored run left off, or for dropping the early epochs of a long one, at
 # roughly two minutes of generator and metrics per checkpoint.
-FROM_EPOCH = 170
+FROM_EPOCH = None
 
 # Which DAS receivers to score.  "all" is the whole 264-channel line, the two
 # arrays stacked back into receiver order, which is what the model is actually
@@ -231,7 +231,12 @@ FROM_EPOCH = 170
 # "rg_train" is the 24 the streamer overlaps, "rg_infer" the other 240; those
 # two exist for when the in-sample and out-of-sample halves have to be told
 # apart.  See the note on receiver coverage in the header.
-STAGE = "all"
+#
+# Set to "rg_train" for the frequency sweep against the streamer: metrics 2
+# and 3 are then measured on the same 24 receivers as the streamer row they
+# are read against, rather than on 264 receivers against 24, which mixes the
+# receiver composition into the comparison.
+STAGE = "rg_train"
 
 # The window each metric is measured on.  Match the training CROP_SIZE - see
 # the note about global pooling above.
@@ -263,6 +268,11 @@ FID_MIN_SAMPLES = 64
 # should be zero.
 LAG_WINDOW = (256, 64)
 LAG_SEARCH = (16, 4)
+
+# Off skips metric 5, which then prints nan.  It does not depend on the
+# streamer, so a sweep that only needs metrics 2 and 3 can leave it to an
+# earlier run on the same checkpoints.
+USE_LAG = False
 
 # Metric 2: instantaneous frequency is only defined where there is amplitude,
 # so it is taken over the envelope's top quartile.
@@ -312,8 +322,10 @@ POST_PROCESS = True
 # carries no information and would only pull every set towards the same
 # all-zero mode, so FID_MIN_LIVE drops those.  Both 0a and 0b read the same
 # tiles.
-USE_FD = True
-USE_FID = True
+# Off for the frequency sweep: 24 receivers give 839 far tiles where 264
+# give the full 1024, so FD and FID come from the STAGE = "all" run instead.
+USE_FD = False
+USE_FID = False
 FID_PATCH = (128, 128)
 FID_MIN_LIVE = 0.7
 
@@ -1017,7 +1029,10 @@ def score(transform, A_ds, B_ds, off_a, recv, starts, post=None):
             fq.add(inst_freq(fake), bins)                 # metric 2
             ct.add(spectral_centroid(fake), bins)         # metric 3
 
-            L, lb = lag_over(fake, a, off)                # metric 5
+            if USE_LAG:
+                L, lb = lag_over(fake, a, off)            # metric 5
+            else:
+                L, lb = np.empty((0, 3)), np.empty(0, dtype=int)
             if len(L):
                 dt_.add(L[:, 0], lb)
                 dx_.add(L[:, 1], lb)
