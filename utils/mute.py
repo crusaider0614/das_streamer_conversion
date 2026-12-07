@@ -24,6 +24,7 @@ import os
 import numpy as np
 
 import config as C
+import utils.geometry as GEO
 from utils.data import get_project_root
 
 
@@ -35,21 +36,21 @@ def geometry(n_traces, verbose=True):
     """(source_xy, receiver_xy) for an array with this many traces."""
     raw = np.load(_resolve(C.META["das_raw"]))
     geom = np.load(_resolve(C.META["das_geom"]))
-    centres = geom["centre_xy"]
+    centres = GEO.das_group_xy(geom)
     by_count = {
         len(centres): ("DAS group centres", centres),
         C.STR_TRACES: ("streamer interpolated positions",
-                       centres[geom["streamer_trace_group"]]),
-        C.STR_NODES: ("streamer recorded nodes",
-                      centres[geom["streamer_node_group"]]),
-        C.DAS_RAW_CHANNELS: ("DAS channels", raw["receiver_xy"]),
+                       GEO.streamer_trace_xy(geom)),
+        C.STR_NODES: ("streamer recorded nodes", GEO.streamer_node_xy(geom)),
+        C.DAS_RAW_CHANNELS: ("DAS channels", GEO.das_channel_xy()),
     }
     if n_traces not in by_count:
         raise SystemExit(f"no receiver positions for {n_traces} traces; "
                          f"known trace counts: {sorted(by_count)}")
     label, rec = by_count[n_traces]
     if verbose:
-        print(f"  mute geometry: {label} ({len(rec)} receivers, "
+        print(f"  mute geometry: {label}, {C.DAS_GEOMETRY} DAS coordinates "
+              f"({len(rec)} receivers, "
               f"{len(raw['source_xy'])} shots)")
     return raw["source_xy"], rec
 

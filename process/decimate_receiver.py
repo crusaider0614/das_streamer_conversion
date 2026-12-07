@@ -84,6 +84,7 @@ import matplotlib
 import numpy as np
 
 import config as C
+import utils.geometry as GEO
 import process.logenv_process as L
 import utils.mute as M
 from utils.data import create_memmap, get_project_root, npy_shape
@@ -318,8 +319,7 @@ def out_geometry(n_out, n_use):
     Source positions come from the `line` sidecar, because that is the
     geometry the input array was rolled onto - not the recorded positions.
     """
-    raw = np.load(resolve(C.META["das_raw"]))
-    rec = raw["receiver_xy"][:n_use].reshape(n_out, STRIDE, 2).mean(axis=1)
+    rec = GEO.das_channel_xy()[:n_use].reshape(n_out, STRIDE, 2).mean(axis=1)
     side = resolve(C.META[f"{DOMAIN}_{INPUT_STAGE}"])
     if not os.path.isfile(side):
         raise SystemExit(f"not found: {side} - run process.line_static first")

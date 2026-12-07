@@ -49,8 +49,11 @@ from utils.data import create_memmap, get_project_root, npy_shape
 # DAS through process/decimate_receiver.py, which brought its receiver axis to
 # the streamer's 3.00 m, and the streamer straight from `line`.  Both are
 # already band-passed to 20-300 Hz and already 2000 samples at 1 ms.
+#
+# The DAS stage follows config.DAS_RECEIVERS: `deci` (264 receivers at 3 m) or
+# `line` (every 0.25 m channel), whose sidecar carries the matching boundary.
 JOBS = (
-    ("das", "deci", C.ARRAYS["das"]["norm"]),
+    ("das", C.DAS_RG_STAGE, C.ARRAYS["das"]["norm"]),
     ("str", "line", C.ARRAYS["str"]["norm"]),
 )
 

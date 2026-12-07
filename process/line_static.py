@@ -693,6 +693,13 @@ def run(tag):
             shift_ms=d_ms.astype(np.float32),
             offset_recorded_m=h_a.astype(np.float32),
             offset_projected_m=h_i.astype(np.float32),
+            # the same projected offsets under the name the decimated
+            # sidecar uses, and the receiver spacing, so a stage that reads
+            # config.META["das_rec"] finds the keys whichever stage it is
+            offset_m=h_i.astype(np.float32),
+            stride=1, dx_m=(C.DAS_CHANNEL_INTERVAL_M if tag == "das"
+                            else np.nan),
+            das_geometry=C.DAS_GEOMETRY,
             mute_boundary_ms=t_new.astype(np.float32),
             sorted_order=order.astype(np.int32),
             input_stage=INPUT_STAGE, input_dt_us=dt_us,

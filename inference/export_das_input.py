@@ -76,7 +76,7 @@ def main():
     norm = load("norm")
     rg = [load("rg_train"), load("rg_infer")]
     n_shot, n_samp, n_recv = norm.shape
-    rec = np.load(resolve(C.META["das_deci"]))["receiver_xy"]
+    rec = np.load(resolve(C.META["das_rec"]))["receiver_xy"]
     inside, outside = shared_split(rec)
     if (len(rec) != n_recv or len(inside) != rg[0].shape[0]
             or len(outside) != rg[1].shape[0]):

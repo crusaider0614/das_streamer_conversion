@@ -58,21 +58,73 @@ import os
 DATA_DIR = os.path.join("data", "pohang_shore")
 NPY_DIR = os.path.join(DATA_DIR, "numpy")
 
+# ---------------------------------------------------------- data variant --
+
+# Two switches decide which version of the training data the pipeline builds
+# and every later stage reads.  ("header", "deci") is the data the KSEG 2026
+# results and checkpoints iden_3 080 / 140 were made from.
+#
+# DAS_GEOMETRY - where the DAS channels are.
+#   "header"    the SEG-Y header coordinates.  They were not surveyed but
+#               filled in from the streamer node positions (see DAS_CHANNEL_
+#               INTERVAL_M below): 815.9 m of cable wandering 6.1 m rms about a
+#               straight line.
+#   "inverted"  the cable position inverted from the data, DAS_INVERTED_XY:
+#               806.9 m, 2.2 m rms.  Measured on 11 387 direct-arrival picks at
+#               25-120 m offset (200 shots, per-shot t0, common velocity), the
+#               residual falls from 2.28 ms with the header positions to 1.82
+#               ms, and it falls in every 400-channel stretch of the fibre.
+#               The line-static shift changes by 0.27 ms rms overall, 0.84 ms
+#               mean under 50 m offset (13.5 ms at worst), under 0.1 ms beyond
+#               200 m.
+#   The streamer moves with it: its nodes are defined by the DAS channels they
+#   sit on (process/decimate_das.py, utils/mute.py), so both instruments stay
+#   on one set of coordinates.
+#
+# DAS_RECEIVERS - how many DAS receivers the training data keeps.
+#   "deci"      process/decimate_receiver.py, wavenumber low-pass and 12:1 to
+#               3.00 m, 264 receivers - the streamer's node interval.
+#   "full"      every 0.25 m channel, 3175 receivers, no spatial filter.  The
+#               shared aperture then holds ~285 DAS receiver gathers against the
+#               streamer's 24 - the domains are unpaired, so the counts need not
+#               match - and every DAS channel can be translated.
+DAS_GEOMETRY = "inverted"
+DAS_RECEIVERS = "full"
+DAS_INVERTED_XY = os.path.join("geometry", "das_channel_xy_inverted.txt")
+
+# Arrays and sidecars that depend on either switch carry this in their file
+# name, so building one variant never overwrites another.  Empty for the
+# original ("header", "deci") data, whose files keep their names.
+VARIANT = ("" if (DAS_GEOMETRY, DAS_RECEIVERS) == ("header", "deci")
+           else f"_{DAS_GEOMETRY}_{DAS_RECEIVERS}")
+
+# The DAS stage the normalisation reads and whose sidecar carries the receiver
+# coordinates and the mute boundary of the training arrays: `deci` after the
+# receiver decimation, or `line` when every channel is kept.
+DAS_RG_STAGE = "line" if DAS_RECEIVERS == "full" else "deci"
+
+
+def _v(path):
+    """`path` with VARIANT inserted before the extension."""
+    root, ext = os.path.splitext(path)
+    return root + VARIANT + ext
+
+
 # Every stage's array, by domain.  A name here does not promise the file
 # exists: `str_bl` was deleted once the interpolation was done, and the `freq`
 # and `log` entries appear as their stages are run.
 ARRAYS = {
     "das": {
         "raw": os.path.join(NPY_DIR, "das_data_raw.npy"),
-        "line": os.path.join(NPY_DIR, "das_data_line.npy"),
+        "line": _v(os.path.join(NPY_DIR, "das_data_line.npy")),
         # `line` with the receiver axis decimated 12:1 by process/
         # decimate_receiver.py, 0.25 -> 3.00 m, to the streamer's node
         # interval.  This is the DAS side of the pair the dataset loads.
-        "deci": os.path.join(NPY_DIR, "das_data_deci.npy"),
+        "deci": _v(os.path.join(NPY_DIR, "das_data_deci.npy")),
         "geom": os.path.join(NPY_DIR, "das_data_geom.npy"),
         "freq": os.path.join(NPY_DIR, "das_data_freq.npy"),
-        "norm": os.path.join(DATA_DIR, "das_data_norm.npy"),
-        "log": os.path.join(DATA_DIR, "das_data_log.npy"),
+        "norm": _v(os.path.join(DATA_DIR, "das_data_norm.npy")),
+        "log": _v(os.path.join(DATA_DIR, "das_data_log.npy")),
         # Log-scaled and transposed to receiver-major - (n_receivers,
         # n_samples, n_shots) - which is the axis order the training reads,
         # one receiver gather per sample.  Split by whether the receiver
@@ -80,32 +132,32 @@ ARRAYS = {
         # instruments share, `rg_infer` the rest of the 793 m of fibre, which
         # has no streamer counterpart and so can only be inferred on.
         # Written by process/logenv_process.py.
-        "rg_train": os.path.join(DATA_DIR, "das_data_rg_train.npy"),
-        "rg_infer": os.path.join(DATA_DIR, "das_data_rg_infer.npy"),
+        "rg_train": _v(os.path.join(DATA_DIR, "das_data_rg_train.npy")),
+        "rg_infer": _v(os.path.join(DATA_DIR, "das_data_rg_infer.npy")),
         # G_A2B run over the whole line and written back shot-major, by
         # inference/translate_das.py.  In the streamer log-envelope domain -
         # inference/plot_translated_shots.py takes that gain off again.
-        "fake_str": os.path.join(DATA_DIR, "das_data_fake_str.npy"),
+        "fake_str": _v(os.path.join(DATA_DIR, "das_data_fake_str.npy")),
         "fake_str_150": os.path.join(DATA_DIR, "das_data_fake_str_150.npy"),
         "fake_str_m_inp_080": os.path.join(DATA_DIR, "das_data_fake_str_m_inp_080.npy"),
         "fake_str_m_inp_140": os.path.join(DATA_DIR, "das_data_fake_str_m_inp_140.npy"),
         # The generator's input laid out like the translated files -
         # (2, shot, sample, receiver), channel 0 normal, channel 1 log, shots
         # sorted along the line - by inference/export_das_input.py.
-        "input_nl": os.path.join(DATA_DIR, "das_data_input_nl.npy"),
+        "input_nl": _v(os.path.join(DATA_DIR, "das_data_input_nl.npy")),
     },
     "str": {
         "raw": os.path.join(NPY_DIR, "str_data_raw.npy"),
-        "line": os.path.join(NPY_DIR, "str_data_line.npy"),
+        "line": _v(os.path.join(NPY_DIR, "str_data_line.npy")),
         "bl": os.path.join(NPY_DIR, "str_data_bl.npy"),
         "intp": os.path.join(NPY_DIR, "str_data_intp.npy"),
         "geom": os.path.join(NPY_DIR, "str_data_geom.npy"),
         "freq": os.path.join(NPY_DIR, "str_data_freq.npy"),
-        "norm": os.path.join(DATA_DIR, "str_data_norm.npy"),
-        "log": os.path.join(DATA_DIR, "str_data_log.npy"),
+        "norm": _v(os.path.join(DATA_DIR, "str_data_norm.npy")),
+        "log": _v(os.path.join(DATA_DIR, "str_data_log.npy")),
         # As above.  Every streamer receiver is inside the shared aperture by
         # definition, so there is no `rg_infer` on this side.
-        "rg_train": os.path.join(DATA_DIR, "str_data_rg_train.npy"),
+        "rg_train": _v(os.path.join(DATA_DIR, "str_data_rg_train.npy")),
     },
 }
 
@@ -120,12 +172,16 @@ META = {
     # shift it applied and the mute boundary it used.  Anything downstream of
     # `line` must take its source coordinates from here rather than from
     # *_raw_meta.npz - see LINE_STATIC_PARAMS.
-    "das_line": os.path.join(NPY_DIR, "das_data_line_meta.npz"),
-    "str_line": os.path.join(NPY_DIR, "str_data_line_meta.npz"),
+    "das_line": _v(os.path.join(NPY_DIR, "das_data_line_meta.npz")),
+    "str_line": _v(os.path.join(NPY_DIR, "str_data_line_meta.npz")),
     # Written by process/decimate_receiver.py: the block-centre receiver
     # coordinates of the decimated grid and the mute boundary they imply.
-    "das_deci": os.path.join(NPY_DIR, "das_data_deci_meta.npz"),
+    "das_deci": _v(os.path.join(NPY_DIR, "das_data_deci_meta.npz")),
 }
+# The sidecar of the DAS stage the training arrays were built from - see
+# DAS_RG_STAGE.  Read this, not "das_deci", for the receiver coordinates and
+# the mute boundary of rg_train / rg_infer / norm.
+META["das_rec"] = META[f"das_{DAS_RG_STAGE}"]
 
 # ------------------------------------------------------------- acquisition --
 
@@ -443,7 +499,17 @@ TARGET_RMS = 0.1
 # 0.055303).  The mute removes 28.5 % of the DAS record and 37.0 % of the
 # streamer's, so the DAS came down 47 % and the streamer went UP 10 %: the
 # streamer's muted window was quieter than its average, the DAS's louder.
-INPUT_RMS = {"das": 487.9856478458612, "str": 0.060958039756119686}
+#
+# One entry per data variant (config.VARIANT): the mute boundary and the shift
+# depend on the geometry, and keeping every 0.25 m channel keeps the noise the
+# 3 m decimation averaged away, so each variant measures its own.
+INPUT_RMS_BY_VARIANT = {
+    "": {"das": 487.9856478458612, "str": 0.060958039756119686},
+    # DAS `line`, all 3175 channels, inverted coordinates; streamer on the
+    # moved node positions.  Measured 2026-12-07.
+    "_inverted_full": {"das": 517.2936774231257, "str": 0.06095591241221757},
+}
+INPUT_RMS = INPUT_RMS_BY_VARIANT.get(VARIANT, {})
 
 # The scalar each domain is multiplied by; derived, not independent.
 NORM_SCALE = {tag: TARGET_RMS / r for tag, r in INPUT_RMS.items()}
@@ -551,8 +617,11 @@ SCALE_MODE = "per_shot"
 ENV_MIN = {"das": 4.145768201391925e-4, "str": 1.2834000626561065e-4}
 
 LOG_SCALE_PARAMS = {
-    "das": dict(log_base=1e-2, smooth_sigma=(5.0, 1.0), eps=1e-8,
-                is_1d_envelope=True),
+    # The second sigma is in receivers: 1 at the 3.00 m decimated spacing,
+    # and the same 3 m (12 channels) when every 0.25 m channel is kept.
+    "das": dict(log_base=1e-2,
+                smooth_sigma=(5.0, 1.0 if DAS_RECEIVERS == "deci" else 12.0),
+                eps=1e-8, is_1d_envelope=True),
     "str": dict(log_base=5e-3, smooth_sigma=(5.0, 0.0), eps=1e-8,
                 is_1d_envelope=True),
     # The pre-interpolation streamer gather - `raw` or `bl`, 24 traces on the

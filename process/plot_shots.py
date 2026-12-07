@@ -152,7 +152,7 @@ class RGShots:
         if missing:
             raise SystemExit("not found: " + ", ".join(missing))
         self.arrays = [np.load(q, mmap_mode="r") for q in paths]
-        rec = np.load(resolve(C.META["das_deci"]))["receiver_xy"]
+        rec = np.load(resolve(C.META["das_rec"]))["receiver_xy"]
         self.inside, self.outside = shared_split(rec)
         self.n_recv = len(rec)
         if (len(self.inside) != self.arrays[0].shape[0]

@@ -102,6 +102,34 @@ python -m process.make_streamer_npy
 python -m process.plot_shots
 ```
 
+### Data variants: DAS geometry and receiver count
+
+Two switches at the top of `config.py` decide which training data the pipeline
+builds and every later stage reads:
+
+| switch | values |
+|---|---|
+| `DAS_GEOMETRY` | `"header"` SEG-Y header positions; `"inverted"` the cable position inverted from the data, `geometry/das_channel_xy_inverted.txt` |
+| `DAS_RECEIVERS` | `"deci"` wavenumber low-pass and 12:1 to 3 m, 264 receivers; `"full"` every 0.25 m channel, 3175 receivers |
+
+`("header", "deci")` is the data the KSEG 2026 results and the `iden_3`
+checkpoints came from; its files keep their names. Any other combination adds
+`config.VARIANT` (e.g. `_inverted_full`) to every geometry-dependent array and
+sidecar, so the variants live side by side. The streamer is placed on the DAS
+channels its nodes sit on, so it follows `DAS_GEOMETRY` too
+(`utils/geometry.py`).
+
+The current setting is `("inverted", "full")`. Build its data and train:
+
+```bash
+python -m process.build_training_data --dry   # what it reads and writes
+python -m process.build_training_data         # line static -> mute + RMS -> gain -> receiver gathers
+python -m train.train_pohang_shore_cut pohang_shore_das_str_cut_inverted_full.yaml
+```
+
+The build reads the `raw` arrays and writes about 58 GB for the full DAS variant.
+Training needs NCCL, so a Linux GPU server, as for the earlier checkpoints.
+
 ### Synthetic 3-D sections — `process/make_pohang.py`
 
 A separate, standalone script carried over from the same repository. It is *not*

@@ -179,7 +179,7 @@ SORT_WRITTEN = True
 # The stage whose sidecar carries the receiver coordinates, for deciding which
 # receivers the streamer overlaps.  `norm` has no sidecar of its own; it came
 # from these.
-RG_GEOM_STAGE = "deci"
+RG_GEOM_STAGE = C.DAS_RG_STAGE       # `deci`, or `line` with every channel kept
 
 
 # Show the preview interactively, and optionally save it.  A falsy SAVE_DIR

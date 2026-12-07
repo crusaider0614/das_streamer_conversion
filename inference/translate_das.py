@@ -490,7 +490,7 @@ def mute_boundary(n_shot, n_recv):
     The deci sidecar's, which is the boundary rms_normalize muted the input
     with; it is in recording order, the arrays here are sorted.
     """
-    t = np.load(resolve(C.META["das_deci"]))["mute_boundary_ms"]
+    t = np.load(resolve(C.META["das_rec"]))["mute_boundary_ms"]
     if t.shape != (n_shot, n_recv):
         raise SystemExit(f"mute boundary is {t.shape}, expected "
                          f"({n_shot}, {n_recv})")
@@ -585,7 +585,7 @@ def main():
           f"{A_infer.value_range:.4f})")
     print(f"  output x{out_range:.4f} (streamer)")
 
-    rec = np.load(resolve(C.META["das_deci"]))["receiver_xy"]
+    rec = np.load(resolve(C.META["das_rec"]))["receiver_xy"]
     inside, outside = shared_split(rec)
     n_recv = len(rec)
     if len(inside) != A_train.n_data or len(outside) != A_infer.n_data:

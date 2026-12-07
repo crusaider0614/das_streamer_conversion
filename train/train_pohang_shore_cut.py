@@ -393,4 +393,6 @@ def train(rank, world_size, CF):
     cleanup()
 
 if __name__ == "__main__":
-    main("pohang_shore_das_str_cut.yaml")
+    import sys
+    # python -m train.train_pohang_shore_cut [config name in config/]
+    main(sys.argv[1] if len(sys.argv) > 1 else "pohang_shore_das_str_cut.yaml")

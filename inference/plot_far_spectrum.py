@@ -127,7 +127,7 @@ def shared_split(rec_xy):
 
 def sorted_offsets(order):
     """(receiver, shot) offsets in sorted shot order, DAS and streamer."""
-    z = np.load(resolve(C.META["das_deci"]))
+    z = np.load(resolve(C.META["das_rec"]))
     off_das = z["offset_m"][order].T.astype(np.float64)
     s = np.load(resolve(C.META["str_line"]))
     off_str = s["offset_projected_m"][order].T.astype(np.float64)

@@ -47,6 +47,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 from torch.utils.data import Dataset
 
+import config as C
 from utils.data import get_project_root
 
 # Minimum fraction of a patch that has to be non-zero for it to be used.  The
@@ -85,8 +86,10 @@ class PohangShoreDataset(Dataset):
         self.noise = noise
         self.is_train = is_train
 
-        name = ("das" if is_das else "str") + "_data_" + stage + ".npy"
-        path = os.path.join(get_project_root(), "data", "pohang_shore", name)
+        # From config, so the data variant (config.VARIANT) is followed.
+        rel = C.ARRAYS["das" if is_das else "str"][stage]
+        name = os.path.basename(rel)
+        path = os.path.join(get_project_root(), rel)
         if not os.path.isfile(path):
             raise SystemExit(
                 f"not found: {path}\n"

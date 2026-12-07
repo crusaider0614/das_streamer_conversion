@@ -451,7 +451,7 @@ def offsets(stage):
         off = np.load(resolve(C.META["str_line"]))["offset_projected_m"]
         return off[order].T.astype(np.float64)
 
-    z = np.load(resolve(C.META["das_deci"]))
+    z = np.load(resolve(C.META["das_rec"]))
     off = z["offset_m"][order].T.astype(np.float64)
     if stage == "all":
         return off
@@ -467,7 +467,7 @@ def mute_rows(stage):
     in sorted shot order and split by stage the same way `offsets` is.
     """
     order = np.asarray(G.sorted_order()["orig_idx"], dtype=int)
-    z = np.load(resolve(C.META["das_deci"]))
+    z = np.load(resolve(C.META["das_rec"]))
     t = z["mute_boundary_ms"][order].T.astype(np.float64)
     if stage == "all":
         return t
@@ -498,7 +498,7 @@ class Post:
         if TR.INV_INIT == "das":
             self.full = stage_receivers(stage)
             n_shot = len(G.sorted_order()["orig_idx"])
-            n_recv = len(np.load(resolve(C.META["das_deci"]))["receiver_xy"])
+            n_recv = len(np.load(resolve(C.META["das_rec"]))["receiver_xy"])
             self.init = TR.init_gain(self.gain, n_shot, CROP[0], n_recv)
         elif TR.INV_INIT is not None:
             raise SystemExit(f"translate_das.INV_INIT {TR.INV_INIT!r} is not "
@@ -530,7 +530,7 @@ class Post:
 
 def stage_receivers(stage):
     """Whole-line receiver index of each row of the stage's arrays."""
-    rec = np.load(resolve(C.META["das_deci"]))["receiver_xy"]
+    rec = np.load(resolve(C.META["das_rec"]))["receiver_xy"]
     if stage == "all":
         return np.arange(len(rec))
     inside, outside = shared_split(rec)
@@ -588,7 +588,7 @@ class Gathers:
             infer = PohangShoreDataset(is_das=True, crop_size=None,
                                        total_length=1, stage="rg_infer")
             arrays = [train.data, infer.data]
-            rec = np.load(resolve(C.META["das_deci"]))["receiver_xy"]
+            rec = np.load(resolve(C.META["das_rec"]))["receiver_xy"]
             inside, outside = shared_split(rec)
             order = (len(rec), inside, outside)
         else:
