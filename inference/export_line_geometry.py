@@ -25,32 +25,37 @@ recorded.  The table below is written in that same order: row i is index i of
 the array's shot axis.  `orig` carries the recording index for anything that
 still needs it.
 
-What is measured and what is assumed
-------------------------------------
-Measured: every along-line coordinate here, from the SEG-Y source positions
-and the decimated receiver positions.
+Depths
+------
+Both come from the trace headers, at the scalar the headers carry (-100):
+receivers -ReceiverGroupElevation, 0.29-7.74 m and different for every
+channel; shots -SourceSurfaceElevation, 1.0 m for all of them.
 
-Assumed: the two depths.  87 m of water comes from the near-zero-offset
-arrival on the seafloor DAS, 58 ms at 1500 m/s, and the seabed is taken to be
-flat at that depth - there is no bathymetry in this dataset to say otherwise.
-The source depth is not recorded anywhere; SOURCE_DEPTH_M is 0 and should be
-set to the gun depth if it is known.
+An earlier version put every receiver at 87 m on a flat seabed, from a
+near-zero-offset arrival at 58 ms.  That was wrong: fitting the near-offset
+direct-arrival picks with the depth free drives it to zero - the moveout has
+no hyperbolic curvature - and what is left is a constant intercept of about
+40 ms in both instruments (DAS 42 ms, streamer 40 ms), i.e. the records start
+about 40 ms before the shot.  The header depths are right; the 58 ms was that
+delay plus the travel time.
 
 RECEIVER_POSITIONS
 ------------------
-"header" projects the receiver coordinates as they are.  They give an along-
-line span of 804.12 m for 263 intervals, a mean of 3.058 m where the
-acquisition interval is 3.00 m exactly, and they wander 8.8 m rms off the
-line.  config.py says why: those coordinates were never surveyed, they were
-filled into the headers from the streamer node positions, so the scatter is
-bookkeeping rather than geometry.
+"header" projects the receiver coordinates as they are, and is the default.
+They give an along-line span of 804.12 m for 263 intervals, a mean of
+3.058 m, and wander 8.8 m rms off the line.  The direct arrivals favour them:
+5725 near-offset picks on raw DAS (30-100 m) fit with 2.98 ms rms on the
+header positions against 4.13 ms on the uniform layout (3.89 ms with the
+header cross-line kept), and the receiver positions estimated one by one
+from the picks sit 1.5 m (median) from the header positions and 3.2 m from
+the uniform ones - at the north end the uniform layout is 6 m off and the
+picks are not.  The earlier RTM used these positions too (its receivers
+match them to 0.1 m).
 
-"uniform" lays the 264 receivers at exactly DAS_STRIDE x
-DAS_CHANNEL_INTERVAL_M x 12 = 3.00 m, centred on the same midpoint.  That is
-the interval the fibre actually has, and it is the default.  It runs in the
-direction the header positions do - receiver index northward, which is down
-the along-line axis.  Against the header positions the difference is 3.6 m
-rms, -4.3 m at receiver 0 and 10.9 m at receiver 263.
+"uniform" lays the 264 receivers at exactly 3.00 m, the nominal fibre
+interval, centred on the same midpoint and in the direction the header
+positions run.  Against the header positions it differs by 3.6 m rms, -4.3 m
+at receiver 0 and 10.9 m at receiver 263.  Kept for comparison.
 
 Edit the settings block, then run from the repository root:
 
@@ -63,6 +68,7 @@ import numpy as np
 
 import config as C
 import process.shot_geometry as G
+import utils.geometry as GEO
 from utils.data import get_project_root
 
 # ---------------------------------------------------------------- settings --
@@ -80,12 +86,12 @@ DZ_M = 1.0
 # A number puts it at that along-line coordinate instead.
 ORIGIN = "min"
 
-# Depths, in metres below the sea surface.  See the header.
-SOURCE_DEPTH_M = 0.0
-RECEIVER_DEPTH_M = 87.0
+# Depths, metres below the sea surface, from the trace headers of this file;
+# see the header.
+SEGY_FOR_DEPTHS = os.path.join("data", "pohang_shore", "das", "data009.segy")
 
-# "uniform" or "header"; see the header.
-RECEIVER_POSITIONS = "uniform"
+# "header" or "uniform"; see the header.
+RECEIVER_POSITIONS = "header"
 
 # ---------------------------------------------------------------------------
 
@@ -104,7 +110,7 @@ def positions():
     """Along-line metres for the receivers and the sorted shots, plus the
     unprojected map positions of both, shots in the same sorted order."""
     c, u = line_frame()
-    z = np.load(resolve(C.META["das_deci"]))
+    z = np.load(resolve(C.META["das_rec"]))
     rec_xy = np.asarray(z["receiver_xy"], dtype=np.float64)
     a_rec = (rec_xy - c) @ u
 
@@ -129,6 +135,22 @@ def positions():
     return a_rec, a_src, order, rec_xy, src_xy
 
 
+def depths(rec_xy):
+    """Receiver depths (per decimated receiver) and the shot depth, metres,
+    from the SEG-Y headers."""
+    import segyio
+    rxy = GEO.das_channel_xy()          # same geometry as rec_xy
+    with segyio.open(resolve(SEGY_FOR_DEPTHS), ignore_geometry=True) as f:
+        h = f.header
+        elev = np.array([h[i][segyio.TraceField.ReceiverGroupElevation]
+                         for i in range(len(rxy))], dtype=float)
+        src_el = float(h[0][segyio.TraceField.SourceSurfaceElevation])
+        scal = h[0][segyio.TraceField.ElevationScalar]
+    k = scal if scal > 0 else 1.0 / abs(scal)
+    near = np.array([int(np.argmin(np.hypot(*(rxy - p).T))) for p in rec_xy])
+    return -elev[near] * k, -src_el * k
+
+
 def on_line(a):
     """Along-line metres -> the projected point in map coordinates."""
     c, u = line_frame()
@@ -137,6 +159,7 @@ def on_line(a):
 
 def main():
     a_rec, a_src, order, rec_xy, src_xy = positions()
+    rec_z, src_z = depths(rec_xy)
     rec_p, src_p = on_line(a_rec), on_line(a_src)
     lo = min(a_rec.min(), a_src.min()) if ORIGIN == "min" else float(ORIGIN)
     ix = lambda a: (a - lo) / DX_M
@@ -152,8 +175,8 @@ def main():
           f"median interval {np.median(np.diff(a_src)):.4f} m")
     print(f"  model     {hi - lo:.2f} m -> {nx} nodes at dx {DX_M} m, "
           f"ix 0 at {lo:.2f} m")
-    print(f"  iz        source {SOURCE_DEPTH_M / DZ_M:.0f}, "
-          f"receiver {RECEIVER_DEPTH_M / DZ_M:.0f} at dz {DZ_M} m")
+    print(f"  depth     source {src_z:.2f} m, receivers {rec_z.min():.2f} .. "
+          f"{rec_z.max():.2f} m (headers), dz {DZ_M} m")
 
     p = resolve(OUT_TXT)
     os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -171,9 +194,10 @@ def main():
         w(f"# dx {DX_M} m, dz {DZ_M} m, ix 0 at along = {lo:.3f} m, "
           f"nx {nx}\n")
         w(f"# receiver positions: {RECEIVER_POSITIONS}\n")
-        w(f"# source depth {SOURCE_DEPTH_M} m (assumed), "
-          f"receiver depth {RECEIVER_DEPTH_M} m (87 m of water, flat seabed"
-          f" assumed)\n")
+        w(f"# depths from the trace headers: source {src_z:.2f} m, receivers "
+          f"{rec_z.min():.2f} .. {rec_z.max():.2f} m; iz = depth / dz\n")
+        w("# the records start about 40 ms before the shot (direct-arrival "
+          "intercept, DAS 42 ms, streamer 40 ms)\n")
         w("#\n")
         w("# the shot axis of the array is SORTED along the line; `orig` is\n")
         w("# the recording index of the same shot\n")
@@ -183,7 +207,7 @@ def main():
           "        x_orig         y_orig\n")
         for i, a in enumerate(a_rec):
             w(f"R {i:5d} {a:12.3f} {ix(a):10.3f} "
-              f"{RECEIVER_DEPTH_M / DZ_M:7.3f} "
+              f"{rec_z[i] / DZ_M:7.3f} "
               f"{rec_p[i, 0]:14.3f} {rec_p[i, 1]:14.3f} "
               f"{rec_xy[i, 0]:14.3f} {rec_xy[i, 1]:14.3f}\n")
         w(f"#\n# shots: {len(a_src)}\n")
@@ -191,7 +215,7 @@ def main():
           "         y_proj        x_orig         y_orig\n")
         for i, a in enumerate(a_src):
             w(f"S {i:5d} {order[i]:6d} {a:12.3f} {ix(a):10.3f} "
-              f"{SOURCE_DEPTH_M / DZ_M:7.3f} "
+              f"{src_z / DZ_M:7.3f} "
               f"{src_p[i, 0]:14.3f} {src_p[i, 1]:14.3f} "
               f"{src_xy[i, 0]:14.3f} {src_xy[i, 1]:14.3f}\n")
     print(f"  wrote {OUT_TXT}  ({os.path.getsize(p) / 1e6:.2f} MB)")
