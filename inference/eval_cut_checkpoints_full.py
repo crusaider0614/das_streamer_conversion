@@ -658,29 +658,34 @@ class Gathers:
         self.upper_clip = train.upper_clip
         self.value_range = train.value_range
 
-        # always the whole line, indexed by receiver; STAGE only picks rows.
-        # rg_infer is opened as a bare memmap: PohangShoreDataset would read
-        # all 12.7 GB of it into memory for a clip that is never used - the
-        # normalisation is pinned to rg_train's
-        infer = np.load(resolve(C.ARRAYS["das"]["rg_infer"]), mmap_mode="r")
-        arrays = [train.data, infer]
+        # always the whole line, indexed by receiver; STAGE only picks rows
         rec = np.load(resolve(C.META["das_rec"]))["receiver_xy"]
         inside, outside = shared_split(rec)
-        if (len(inside) != arrays[0].shape[0]
-                or len(outside) != arrays[1].shape[0]):
-            raise SystemExit(f"split gives {len(inside)}/{len(outside)}, the "
-                             f"arrays have {arrays[0].shape[0]}/"
-                             f"{arrays[1].shape[0]}")
-        n = len(rec)
-        owner, row = np.empty(n, int), np.empty(n, int)
-        owner[inside], row[inside] = 0, np.arange(len(inside))
-        owner[outside], row[outside] = 1, np.arange(len(outside))
-        self.data = Stack(arrays, owner, row)
 
         # receiver index -> row of the streamer array, by position
         self.b_row, self.pair_dist = streamer_pairs(rec)
         self.recv = select_receivers(stage, rec, self.b_row)
         self.n_inside = int(np.isin(self.recv, inside).sum())
+
+        # rg_infer only when an outside receiver is scored, so "train" runs
+        # without the 12.7 GB file.  A bare memmap: PohangShoreDataset would
+        # read all of it into memory for a clip that is never used - the
+        # normalisation is pinned to rg_train's
+        infer = None
+        if self.n_inside < len(self.recv):
+            infer = np.load(resolve(C.ARRAYS["das"]["rg_infer"]),
+                            mmap_mode="r")
+        arrays = [train.data, infer]
+        if (len(inside) != arrays[0].shape[0]
+                or (infer is not None and len(outside) != infer.shape[0])):
+            raise SystemExit(f"split gives {len(inside)}/{len(outside)}, the "
+                             f"arrays have {arrays[0].shape[0]}/"
+                             f"{'-' if infer is None else infer.shape[0]}")
+        n = len(rec)
+        owner, row = np.empty(n, int), np.empty(n, int)
+        owner[inside], row[inside] = 0, np.arange(len(inside))
+        owner[outside], row[outside] = 1, np.arange(len(outside))
+        self.data = Stack(arrays, owner, row)
 
         self.n_data = n
         self.n_samp, self.n_shot = arrays[0].shape[1], arrays[0].shape[2]
