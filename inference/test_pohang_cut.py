@@ -34,10 +34,10 @@ def show_four(panels, names=("real A", "fake B", "real B", "same B"), clip=1.0):
     plt.show()
 
 
-epoch = 80
+epoch = 120
 
 # Define
-config_file = os.path.join(get_project_root(), "config", "pohang_shore_das_str_cut.yaml")
+config_file = os.path.join(get_project_root(), "config", "pohang_shore_das_str_cut_inverted_full.yaml")
 with open(config_file, "rt") as f_read:
     CF = yacs.config.load_cfg(f_read)
 # device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -56,7 +56,6 @@ A_dataset = PohangShoreDataset(
     is_negative=False,
     noise=0.0,
     is_train=False,
-    stage="rg_infer"
 )
 B_dataset = PohangShoreDataset(
     is_das=False,
